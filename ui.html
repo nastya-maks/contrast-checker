@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    position: relative;
+    display: flex;
+    overflow: hidden;
+    font: 12px/1.4 Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    color: var(--figma-color-text, #1a1a1a);
+    background: var(--figma-color-bg, #2c2c2c);
+  }
+
+  #main {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid transparent;
+  }
+  body.editing #main {
+    border-right-color: var(--figma-color-border, rgba(255, 255, 255, 0.08));
+  }
+
+  #summary {
+    display: none;
+    padding: 14px 14px 12px;
+    border-bottom: 1px solid var(--figma-color-border, rgba(255, 255, 255, 0.08));
+  }
+  #summary.visible { display: block; }
+  .summary-title {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 650;
+  }
+  .summary-sub {
+    margin: 4px 0 0;
+    color: var(--figma-color-text-secondary, #a0a0a0);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #list {
+    flex: 1;
+    overflow: auto;
+    padding: 12px 16px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .empty {
+    margin: 4px 0 0;
+    color: var(--figma-color-text-secondary, #666);
+  }
+  .card {
+    border: 1px solid var(--figma-color-border, #e6e6e6);
+    border-radius: 12px;
+    padding: 14px;
+  }
+  .card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .name {
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ratio {
+    flex: none;
+    font-size: 20px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+  }
+  .ratio.pass { color: #62D26F; }
+  .ratio.fail { color: #FF6B7A; }
+  .colors {
+    display: flex;
+    flex-direction: row;
+    gap: 16px;
+    margin-top: 14px;
+  }
+  .label {
+    margin-bottom: 4px;
+    font-size: 10px;
+    letter-spacing: 0.02em;
+    color: var(--figma-color-text-secondary, #666);
+  }
+  .control { display: flex; align-items: center; gap: 8px; }
+  .swatch {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 1px solid rgba(0, 0, 0, 0.18);
+    border-radius: 8px;
+    cursor: pointer;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+  .swatch:focus-visible { outline: 2px solid #0d99ff; outline-offset: 1px; }
+  .hex { font-variant-numeric: tabular-nums; }
+  .missing { color: var(--figma-color-text-secondary, #666); }
+  .meta { margin-top: 10px; color: var(--figma-color-text-secondary, #666); }
+  .badges { display: flex; gap: 6px; margin-top: 10px; }
+  .badge {
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-weight: 600;
+  }
+  .badge.pass { background: #e5f6ea; color: #0d7a32; }
+  .badge.fail { background: #fde8eb; color: #c4314b; }
+  .badge.unknown { background: var(--figma-color-bg-secondary, #f5f5f5); color: var(--figma-color-text-secondary, #666); }
+  .note { margin: 10px 0 0; color: var(--figma-color-text-secondary, #666); }
+
+  #editor {
+    display: none;
+    flex: 1 1 0;
+    min-width: 0;
+    height: 100%;
+    flex-direction: column;
+    background: var(--figma-color-bg, #2c2c2c);
+  }
+  body.editing #editor { display: flex; }
+  .editor-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 14px 14px 12px;
+    border-bottom: 1px solid var(--figma-color-border, rgba(255, 255, 255, 0.08));
+  }
+  .editor-heading { min-width: 0; }
+  .editor-title {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 650;
+  }
+  .editor-layer {
+    margin: 4px 0 0;
+    color: var(--figma-color-text-secondary, #a0a0a0);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #editor-close {
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--figma-color-bg-secondary, rgba(255, 255, 255, 0.08));
+    color: inherit;
+    font: 16px/1 inherit;
+    cursor: pointer;
+  }
+  #editor-close:hover { background: var(--figma-color-bg-hover, rgba(255, 255, 255, 0.14)); }
+  .editor-body {
+    flex: 1;
+    overflow: auto;
+    padding: 14px;
+  }
+  #editor-preview {
+    position: relative;
+    width: 100%;
+    height: 64px;
+    padding: 0;
+    border-radius: 10px;
+    border: 1px solid rgba(0, 0, 0, 0.2);
+    cursor: pointer;
+  }
+  #editor-preview:focus-visible { outline: 2px solid #0d99ff; outline-offset: 1px; }
+  #editor-native {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .editor-hex-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  #editor-hex {
+    width: 100%;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid var(--figma-color-border, rgba(255, 255, 255, 0.14));
+    background: var(--figma-color-bg-secondary, rgba(255, 255, 255, 0.06));
+    color: inherit;
+    font: inherit;
+    padding: 0 10px;
+    text-transform: uppercase;
+  }
+  #suggestions { margin-top: 14px; }
+  .suggest-block + .suggest-block { margin-top: 12px; }
+  .suggest-title {
+    margin: 0 0 6px;
+    font-size: 10px;
+    color: var(--figma-color-text-secondary, #a0a0a0);
+  }
+  .suggest-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .suggest {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid var(--figma-color-border, rgba(255, 255, 255, 0.1));
+    border-radius: 8px;
+    background: var(--figma-color-bg-secondary, rgba(255, 255, 255, 0.04));
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .suggest:hover { background: var(--figma-color-bg-hover, rgba(255, 255, 255, 0.08)); }
+  .suggest-swatch {
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+    border: 1px solid rgba(0, 0, 0, 0.2);
+    flex: none;
+  }
+  .suggest-name {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .suggest-meta {
+    display: block;
+    color: var(--figma-color-text-secondary, #a0a0a0);
+    font-size: 10px;
+  }
+  .suggest-empty {
+    margin: 0;
+    color: var(--figma-color-text-secondary, #a0a0a0);
+  }
+</style>
+</head>
+<body>
+  <div id="main">
+    <div id="summary">
+      <p class="summary-title" id="summary-title">Выбрано</p>
+      <p class="summary-sub" id="summary-sub"></p>
+    </div>
+    <div id="list"></div>
+  </div>
+
+  <aside id="editor" aria-hidden="true">
+    <div class="editor-head">
+      <div class="editor-heading">
+        <p class="editor-title" id="editor-title">Цвет текста</p>
+        <p class="editor-layer" id="editor-layer"></p>
+      </div>
+      <button id="editor-close" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div class="editor-body">
+      <button id="editor-preview" type="button" aria-label="Выбрать цвет">
+        <input id="editor-native" type="color" tabindex="-1" aria-hidden="true">
+      </button>
+      <div class="editor-hex-row">
+        <input id="editor-hex" type="text" maxlength="7" spellcheck="false" autocomplete="off">
+      </div>
+      <div id="suggestions"></div>
+    </div>
+  </aside>
+
+  <script>
+    const summary = document.getElementById('summary')
+    const summaryTitle = document.getElementById('summary-title')
+    const summarySub = document.getElementById('summary-sub')
+    const list = document.getElementById('list')
+    const editor = document.getElementById('editor')
+    const editorTitle = document.getElementById('editor-title')
+    const editorLayer = document.getElementById('editor-layer')
+    const editorPreview = document.getElementById('editor-preview')
+    const editorHex = document.getElementById('editor-hex')
+    const editorNative = document.getElementById('editor-native')
+    const editorClose = document.getElementById('editor-close')
+    const suggestions = document.getElementById('suggestions')
+    const CANDIDATES = [
+      { hex: '#000000', name: 'Чёрный' },
+      { hex: '#1A1A1A', name: 'Почти чёрный' },
+      { hex: '#212529', name: 'Угольный' },
+      { hex: '#343A40', name: 'Тёмно-серый' },
+      { hex: '#495057', name: 'Графит' },
+      { hex: '#FFFFFF', name: 'Белый' },
+      { hex: '#F8F9FA', name: 'Почти белый' },
+      { hex: '#E9ECEF', name: 'Светло-серый' },
+      { hex: '#DEE2E6', name: 'Пепельный' },
+      { hex: '#1971C2', name: 'Синий' },
+      { hex: '#0B7285', name: 'Бирюзовый' },
+      { hex: '#2F9E44', name: 'Зелёный' },
+      { hex: '#5C940D', name: 'Оливковый' },
+      { hex: '#E03131', name: 'Красный' },
+      { hex: '#C2255C', name: 'Малиновый' },
+      { hex: '#7048E8', name: 'Фиолетовый' },
+      { hex: '#862E9C', name: 'Пурпурный' },
+      { hex: '#D9480F', name: 'Оранжевый' },
+    ]
+
+    const WIDTH_CLOSED = 300
+    const WIDTH_OPEN = 600
+    const UI_HEIGHT = 520
+
+    let uiWidth = WIDTH_CLOSED
+    let last = null
+    let active = null
+    let activeLayerId = null
+    let suppressRender = false
+    let expandTimer = null
+
+    function isEditing() {
+      return document.body.classList.contains('editing')
+    }
+
+    list.addEventListener('click', (event) => {
+      const swatch = event.target.closest('.swatch')
+      if (!swatch) return
+      event.preventDefault()
+      event.stopPropagation()
+      openEditor(swatch)
+    })
+
+    editorClose.addEventListener('click', closeEditor)
+
+    editorPreview.addEventListener('click', () => {
+      editorNative.click()
+    })
+
+    editorHex.addEventListener('input', () => {
+      const hex = normalizeHex(editorHex.value)
+      if (!hex) return
+      applyColor(hex, false)
+    })
+
+    editorNative.addEventListener('input', () => {
+      applyColor(editorNative.value.toUpperCase(), true)
+    })
+
+    suggestions.addEventListener('click', (event) => {
+      const button = event.target.closest('.suggest')
+      if (!button) return
+      applyColor(button.dataset.hex, true)
+    })
+
+    function applyLayout() {
+      parent.postMessage({
+        pluginMessage: { type: 'resize', width: uiWidth, height: UI_HEIGHT },
+      }, '*')
+    }
+
+    function animateWidth(target, done) {
+      clearInterval(expandTimer)
+      const start = uiWidth
+      const end = Math.min(WIDTH_OPEN, Math.max(WIDTH_CLOSED, Math.round(target)))
+      if (end === start) {
+        uiWidth = end
+        applyLayout()
+        if (done) done()
+        return
+      }
+      const steps = 10
+      let step = 0
+      expandTimer = setInterval(() => {
+        step += 1
+        uiWidth = Math.round(start + (end - start) * (step / steps))
+        applyLayout()
+        if (step >= steps) {
+          clearInterval(expandTimer)
+          expandTimer = null
+          uiWidth = end
+          applyLayout()
+          if (done) done()
+        }
+      }, 16)
+    }
+
+    function openEditor(swatch, layerName) {
+      const card = swatch.closest('.card')
+      const wasEditing = isEditing()
+      activeLayerId = card.dataset.id
+      active = {
+        card,
+        role: swatch.dataset.role,
+        nodeId: swatch.dataset.nodeId,
+        hexNode: swatch.parentElement.querySelector('.hex'),
+        swatch,
+      }
+      editorTitle.textContent = swatch.dataset.role === 'text' ? 'Цвет текста' : 'Цвет фона'
+      editorLayer.textContent = layerName
+        || swatch.dataset.nodeName
+        || card.querySelector('.name')?.textContent
+        || ''
+      setEditorColor(swatch.dataset.hex, true)
+      renderSuggestions()
+
+      const showPanel = () => {
+        document.body.classList.add('editing')
+        editor.setAttribute('aria-hidden', 'false')
+      }
+
+      if (!wasEditing) {
+        if (uiWidth < WIDTH_OPEN) animateWidth(WIDTH_OPEN, showPanel)
+        else showPanel()
+      }
+    }
+
+    function closeEditor() {
+      clearInterval(expandTimer)
+      expandTimer = null
+      document.body.classList.remove('editing')
+      editor.setAttribute('aria-hidden', 'true')
+      active = null
+      editorLayer.textContent = ''
+      if (uiWidth !== WIDTH_CLOSED) animateWidth(WIDTH_CLOSED)
+    }
+
+    function oppositeHex() {
+      if (!active) return null
+      if (active.role === 'text') {
+        return active.card.querySelector('.swatch[data-role="bg"]')?.dataset.hex
+          || active.card.dataset.bgEffective
+      }
+      return active.card.querySelector('.swatch[data-role="text"]')?.dataset.hex
+    }
+
+    function renderSuggestions() {
+      if (!active) {
+        suggestions.innerHTML = ''
+        return
+      }
+      const other = oppositeHex()
+      const aaTarget = Number(active.card.dataset.aaTarget)
+      const aaaTarget = Number(active.card.dataset.aaaTarget)
+
+      if (!other) {
+        suggestions.innerHTML = '<p class="suggest-empty">Нет второго цвета для умных подсказок.</p>'
+        return
+      }
+
+      const scored = CANDIDATES.map((item) => {
+        const ratio = contrast(parseHex(item.hex), parseHex(other))
+        return { ...item, ratio }
+      }).filter((item) => item.ratio >= aaTarget)
+        .sort((a, b) => b.ratio - a.ratio)
+
+      const aaa = scored.filter((item) => item.ratio >= aaaTarget).slice(0, 5)
+      const aaOnly = scored.filter((item) => item.ratio < aaaTarget).slice(0, 5)
+
+      if (scored.length === 0) {
+        suggestions.innerHTML = '<p class="suggest-empty">Нет готовых цветов, которые точно проходят проверку.</p>'
+        return
+      }
+
+      suggestions.innerHTML = [
+        suggestGroup('Умный совет · проходят AAA', aaa),
+        suggestGroup('Умный совет · проходят AA', aaOnly),
+      ].join('')
+    }
+
+    function suggestGroup(title, items) {
+      if (items.length === 0) return ''
+      return '<div class="suggest-block"><p class="suggest-title">' + title + '</p><div class="suggest-list">'
+        + items.map((item) => {
+          return '<button class="suggest" type="button" data-hex="' + item.hex + '">'
+            + '<span class="suggest-swatch" style="background:' + item.hex + '"></span>'
+            + '<span><span class="suggest-name">' + esc(item.name) + '</span>'
+            + '<span class="suggest-meta">' + item.hex + ' · ' + item.ratio.toFixed(2) + ':1</span></span>'
+            + '</button>'
+        }).join('')
+        + '</div></div>'
+    }
+
+    function setEditorColor(hex, syncInput) {
+      const value = hex.toUpperCase()
+      editorPreview.style.background = value
+      editorNative.value = value.toLowerCase()
+      if (syncInput) editorHex.value = value
+    }
+
+    function applyColor(hex, syncInput) {
+      if (!active) return
+      const value = hex.toUpperCase()
+      const nodeId = active.nodeId
+      suppressRender = true
+      setEditorColor(value, syncInput)
+
+      Array.from(list.querySelectorAll('.swatch[data-node-id="' + nodeId + '"]')).forEach((swatch) => {
+        swatch.dataset.hex = value
+        swatch.style.background = value
+        const hexNode = swatch.parentElement.querySelector('.hex')
+        if (hexNode) hexNode.textContent = value
+        const card = swatch.closest('.card')
+        if (!card) return
+        if (swatch.dataset.role === 'bg') {
+          card.dataset.bgSource = value
+          if (Number(card.dataset.bgAlpha) >= 0.999) card.dataset.bgEffective = value
+        }
+        updateCard(card, {
+          textHex: card.querySelector('.swatch[data-role="text"]')?.dataset.hex,
+          bgHex: card.querySelector('.swatch[data-role="bg"]')?.dataset.hex,
+        })
+      })
+
+      const current = list.querySelector('.swatch[data-node-id="' + nodeId + '"][data-role="' + active.role + '"]')
+        || list.querySelector('.swatch[data-node-id="' + nodeId + '"]')
+      if (current) {
+        active.swatch = current
+        active.card = current.closest('.card')
+        active.hexNode = current.parentElement.querySelector('.hex')
+        activeLayerId = active.card.dataset.id
+      }
+
+      renderSuggestions()
+      parent.postMessage({
+        pluginMessage: { type: 'set-fill', id: nodeId, hex: value },
+      }, '*')
+      clearTimeout(applyColor._timer)
+      applyColor._timer = setTimeout(() => { suppressRender = false }, 250)
+    }
+
+    function normalizeHex(value) {
+      const raw = value.trim().replace(/^#/, '')
+      if (!/^[0-9a-fA-F]{6}$/.test(raw)) return null
+      return '#' + raw.toUpperCase()
+    }
+
+    function esc(value) {
+      return String(value).replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      })[char])
+    }
+
+    function plural(count, one, few, many) {
+      const n = Math.abs(count) % 100
+      const n1 = n % 10
+      if (n > 10 && n < 20) return many
+      if (n1 > 1 && n1 < 5) return few
+      if (n1 === 1) return one
+      return many
+    }
+
+    function parseHex(hex) {
+      return {
+        r: parseInt(hex.slice(1, 3), 16) / 255,
+        g: parseInt(hex.slice(3, 5), 16) / 255,
+        b: parseInt(hex.slice(5, 7), 16) / 255,
+      }
+    }
+
+    function channel(value) {
+      const c = Math.min(1, Math.max(0, value))
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    }
+
+    function luminance(color) {
+      return 0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b)
+    }
+
+    function contrast(a, b) {
+      const lighter = Math.max(luminance(a), luminance(b))
+      const darker = Math.min(luminance(a), luminance(b))
+      return (lighter + 0.05) / (darker + 0.05)
+    }
+
+    function mix(fg, alpha, bg) {
+      return {
+        r: fg.r * alpha + bg.r * (1 - alpha),
+        g: fg.g * alpha + bg.g * (1 - alpha),
+        b: fg.b * alpha + bg.b * (1 - alpha),
+      }
+    }
+
+    function ratioText(value, aaTarget, aa) {
+      if (value === null || Number.isNaN(value)) return '—'
+      const rounded = Math.round(value * 100) / 100
+      const conflicts = aa !== null && (rounded >= aaTarget) !== aa
+      return (conflicts ? value.toFixed(3) : rounded.toFixed(2)) + ':1'
+    }
+
+    function badge(label, state) {
+      const word = state === true ? 'проходит' : state === false ? 'не проходит' : 'не проверен'
+      const kind = state === true ? 'pass' : state === false ? 'fail' : 'unknown'
+      return '<span class="badge ' + kind + '" aria-label="' + label + ' ' + word + '">' + label + '</span>'
+    }
+
+    function colorField(label, role, nodeId, hex, nodeName) {
+      if (!nodeId || !hex) {
+        return '<div class="field"><div class="label">' + label + '</div><div class="missing">нет заливки</div></div>'
+      }
+      return '<div class="field"><div class="label">' + label + '</div><div class="control">'
+        + '<button class="swatch" type="button" aria-label="' + label + '" data-role="' + role
+        + '" data-node-id="' + esc(nodeId) + '" data-node-name="' + esc(nodeName || '')
+        + '" data-hex="' + esc(hex.toUpperCase())
+        + '" style="background:' + esc(hex.toUpperCase()) + '"></button>'
+        + '<span class="hex">' + esc(hex.toUpperCase()) + '</span></div></div>'
+    }
+
+    function updateCard(card, colors) {
+      if (!card || !card.dataset.bgEffective) return
+      const textHex = colors?.textHex || card.querySelector('.swatch[data-role="text"]')?.dataset.hex
+      const bgHex = colors?.bgHex || card.querySelector('.swatch[data-role="bg"]')?.dataset.hex
+      if (!textHex) return
+
+      const fgAlpha = Number(card.dataset.fgAlpha)
+      const bgAlpha = Number(card.dataset.bgAlpha)
+      const originalSource = parseHex(card.dataset.bgSource || card.dataset.bgEffective)
+      const originalEffective = parseHex(card.dataset.bgEffective)
+      let backdrop = { r: 1, g: 1, b: 1 }
+      if (bgAlpha < 0.999) {
+        const rest = 1 - bgAlpha
+        backdrop = {
+          r: (originalEffective.r - originalSource.r * bgAlpha) / rest,
+          g: (originalEffective.g - originalSource.g * bgAlpha) / rest,
+          b: (originalEffective.b - originalSource.b * bgAlpha) / rest,
+        }
+      }
+      const nextSource = bgHex ? parseHex(bgHex) : originalEffective
+      const bg = bgHex && bgAlpha < 0.999 ? mix(nextSource, bgAlpha, backdrop) : nextSource
+      const fg = mix(parseHex(textHex), fgAlpha, bg)
+      const ratio = contrast(fg, bg)
+      const aaTarget = Number(card.dataset.aaTarget)
+      const aaaTarget = Number(card.dataset.aaaTarget)
+      const aa = ratio >= aaTarget
+      const aaa = ratio >= aaaTarget
+      const ratioNode = card.querySelector('.ratio')
+      ratioNode.textContent = ratioText(ratio, aaTarget, aa)
+      ratioNode.className = 'ratio ' + (aa ? 'pass' : 'fail')
+      card.querySelector('.badges').innerHTML = badge('AA ' + aaTarget, aa) + badge('AAA ' + aaaTarget, aaa)
+    }
+
+    function renderIdle(reason) {
+      closeEditor()
+      summary.classList.remove('visible')
+      const text = reason === 'empty'
+        ? 'Выделите текст или фрейм на холсте. Плагин сравнит цвет букв с заливкой фона.'
+        : 'В выделении нет текста. Выделите текстовый слой или фрейм, в котором он лежит.'
+      list.innerHTML = '<p class="empty">' + text + '</p>'
+    }
+
+    function renderResults(items, truncated, selectedIds, selectionLabel, focus) {
+      const keepEditor = Boolean(active)
+      activeLayerId = focus?.textId || selectedIds[0] || items[0]?.id || null
+
+      const passed = items.filter((item) => item.aa === true).length
+      summary.classList.add('visible')
+      summaryTitle.textContent = 'Выбрано'
+      summarySub.textContent = selectionLabel
+        + ' · ' + items.length + ' ' + plural(items.length, 'слой', 'слоя', 'слоёв')
+        + ' · ' + passed + ' ' + plural(passed, 'проходит', 'проходят', 'проходят') + ' AA'
+        + (truncated ? ' · показаны первые 40' : '')
+
+      list.innerHTML = items.map((item) => {
+        const state = item.aa === true ? 'pass' : item.aa === false ? 'fail' : ''
+        const size = item.fontSize === null ? '' : (item.large ? 'Крупный' : 'Обычный') + ' · ' + Math.round(item.fontSize * 10) / 10 + 'px' + (item.bold ? ' · жирный' : '')
+        const bgHex = item.bgSource || item.bg
+        return '<article class="card" data-id="' + esc(item.id) + '"'
+          + ' data-fg-alpha="' + item.fgAlpha + '"'
+          + ' data-bg-alpha="' + item.bgSourceAlpha + '"'
+          + ' data-bg-source="' + esc(bgHex || '') + '"'
+          + ' data-bg-effective="' + esc(item.bg || '') + '"'
+          + ' data-aa-target="' + item.aaTarget + '"'
+          + ' data-aaa-target="' + item.aaaTarget + '">'
+          + '<div class="card-top"><div class="name">' + esc(item.name) + '</div>'
+          + '<div class="ratio ' + state + '">' + ratioText(item.ratio, item.aaTarget, item.aa) + '</div></div>'
+          + '<div class="colors">'
+          + colorField('Текст', 'text', item.id, item.fg, item.name)
+          + colorField('Фон', 'bg', item.bgNodeId, bgHex, item.bgName || '')
+          + '</div>'
+          + (size ? '<div class="meta">' + size + '</div>' : '')
+          + '<div class="badges">' + badge('AA ' + item.aaTarget, item.aa) + badge('AAA ' + item.aaaTarget, item.aaa) + '</div>'
+          + (item.note ? '<p class="note">' + esc(item.note) + '</p>' : '')
+          + '</article>'
+      }).join('')
+
+      if (!keepEditor) return
+
+      const role = focus?.role || active.role
+      const card = Array.from(list.querySelectorAll('.card')).find((node) => node.dataset.id === activeLayerId)
+      let swatch = null
+      if (card && role === 'bg' && focus?.nodeId) {
+        swatch = card.querySelector('.swatch[data-role="bg"][data-node-id="' + focus.nodeId + '"]')
+          || Array.from(list.querySelectorAll('.swatch[data-role="bg"][data-node-id="' + focus.nodeId + '"]'))[0]
+      }
+      if (!swatch && card) swatch = card.querySelector('.swatch[data-role="' + role + '"]')
+      if (!swatch && focus?.nodeId) {
+        swatch = list.querySelector('.swatch[data-node-id="' + focus.nodeId + '"]')
+      }
+      if (swatch) openEditor(swatch, focus?.layerName)
+      else closeEditor()
+    }
+
+    function renderLast() {
+      if (!last || suppressRender) return
+      if (last.type === 'idle') {
+        renderIdle(last.reason)
+        return
+      }
+      if (last.type === 'results') {
+        renderResults(
+          last.items,
+          last.truncated,
+          last.selectedIds || [],
+          last.selectionLabel || 'слой',
+          {
+            textId: last.focusTextId,
+            role: last.focusRole,
+            nodeId: last.focusNodeId,
+            layerName: last.focusLayerName,
+          },
+        )
+      }
+    }
+
+    window.onmessage = (event) => {
+      const msg = event.data.pluginMessage
+      if (!msg) return
+      last = msg
+      renderLast()
+    }
+  </script>
+</body>
+</html>
